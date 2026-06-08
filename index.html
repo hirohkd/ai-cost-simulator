@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AIコスト削減シミュレーター（オフライン版）</title>
+<style>
+  :root{
+    --teal:#5eead4; --red:#f87171; --amber:#fbbf24; --blue:#60a5fa;
+    --txt:#e8eef6; --muted:#9aa7b6; --dim:#7b8794; --track:#1b2535;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; background:#070b12;
+    font-family:'Hiragino Kaku Gothic ProN','Noto Sans JP',system-ui,sans-serif; }
+  .wrap{ max-width:920px; margin:0 auto; padding:28px 24px; color:var(--txt);
+    background:radial-gradient(1200px 600px at 20% -10%, #11243a 0%, #0a1019 55%);
+    border-radius:16px; }
+  .eyebrow{ color:var(--teal); font-size:13px; letter-spacing:1px; margin-bottom:6px; }
+  h1{ font-size:24px; margin:0 0 4px; font-weight:800; }
+  .sub{ font-size:13px; color:var(--muted); margin:0 0 24px; }
+  .grid{ display:grid; grid-template-columns:1fr 1fr; gap:24px; }
+  @media (max-width:680px){ .grid{ grid-template-columns:1fr; } }
+  .panel{ background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.06);
+    border-radius:12px; padding:20px; }
+  .panel-title{ font-size:13px; font-weight:700; margin-bottom:16px; color:var(--teal); }
+  .lever{ margin-bottom:18px; }
+  .lever-head{ display:flex; justify-content:space-between; align-items:baseline; margin-bottom:6px; }
+  .lever-label{ font-size:13px; color:#cdd6e3; }
+  .lever-val{ font-size:14px; font-weight:700; color:var(--teal); }
+  .lever-hint{ font-size:11px; color:var(--dim); margin-top:4px; }
+  input[type=range]{ width:100%; accent-color:var(--teal); }
+  .divider{ height:1px; background:rgba(255,255,255,0.08); margin:18px 0; }
+  .hero{ background:linear-gradient(135deg,#0e2a3a,#0a1828);
+    border:1px solid rgba(94,234,212,0.3); border-radius:12px; padding:20px; margin-bottom:18px; }
+  .hero-cap{ font-size:12px; color:var(--muted); }
+  .hero-num{ font-size:34px; font-weight:800; color:var(--teal); line-height:1.1; margin:4px 0; }
+  .hero-sub{ font-size:13px; color:#cdd6e3; }
+  .hero-sub b{ color:#fff; }
+  .hero-sub span{ color:var(--dim); }
+  .bar-row{ margin-bottom:10px; }
+  .bar-head{ display:flex; justify-content:space-between; font-size:12px; color:#cdd6e3; margin-bottom:4px; }
+  .bar-head b{ font-weight:600; }
+  .bar-track{ height:14px; background:var(--track); border-radius:7px; overflow:hidden; }
+  .bar-fill{ height:100%; border-radius:7px; transition:width .3s ease; }
+  .contrib-label{ font-size:12px; color:var(--muted); margin-bottom:8px; }
+  .crow{ margin-bottom:8px; }
+  .crow-head{ display:flex; justify-content:space-between; font-size:12px; margin-bottom:3px; color:#cdd6e3; }
+  .ctrack{ height:8px; background:var(--track); border-radius:4px; overflow:hidden; }
+  .cfill{ height:100%; transition:width .3s; }
+  .note{ font-size:11px; color:#6b7682; margin-top:18px; line-height:1.6; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="eyebrow">AI Treasury OS — Cost Reduction Simulator</div>
+  <h1>AIコスト削減シミュレーション</h1>
+  <p class="sub">「1人1アカウント月1.5万円」を、プール化・作業仕分け・再利用でどこまで圧縮できるか</p>
+
+  <div class="grid">
+    <!-- 左: 前提条件 -->
+    <div class="panel">
+      <div class="panel-title">前提条件</div>
+
+      <div class="lever">
+        <div class="lever-head"><span class="lever-label">対象社員数</span><span class="lever-val" id="v_seats">50</span></div>
+        <input type="range" id="seats" min="10" max="300" step="10" value="50" />
+        <div class="lever-hint">AIを使う対象人数</div>
+      </div>
+
+      <div class="lever">
+        <div class="lever-head"><span class="lever-label">ChatGPT Pro 単価(円/月/人)</span><span class="lever-val" id="v_price">15,000</span></div>
+        <input type="range" id="price" min="3000" max="30000" step="1000" value="15000" />
+        <div class="lever-hint">1人1アカウントの月額</div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="lever">
+        <div class="lever-head"><span class="lever-label">① ヘビーユーザー比率</span><span class="lever-val" id="v_heavy">25%</span></div>
+        <input type="range" id="heavy" min="0.1" max="0.6" step="0.05" value="0.25" />
+        <div class="lever-hint">実際にフル活用する人の割合。残りはライト利用(2割相当)→プール化で従量化</div>
+      </div>
+
+      <div class="lever">
+        <div class="lever-head"><span class="lever-label">② 作業仕分けによる削減率</span><span class="lever-val" id="v_route">45%</span></div>
+        <input type="range" id="route" min="0.1" max="0.7" step="0.05" value="0.45" />
+        <div class="lever-hint">簡単な作業を安いモデルへ自動振分けして減るトークン</div>
+      </div>
+
+      <div class="lever">
+        <div class="lever-head"><span class="lever-label">③ キャッシュ・再利用による削減率</span><span class="lever-val" id="v_cache">20%</span></div>
+        <input type="range" id="cache" min="0.05" max="0.45" step="0.05" value="0.20" />
+        <div class="lever-hint">重複・類似依頼の再生成を省いて減るトークン</div>
+      </div>
+    </div>
+
+    <!-- 右: 結果 -->
+    <div>
+      <div class="hero">
+        <div class="hero-cap">年間削減額(概算)</div>
+        <div class="hero-num" id="annual">¥0</div>
+        <div class="hero-sub">削減率 <b id="ratio">0%</b> <span id="monthly">（月 ¥0 削減）</span></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title" style="color:#cdd6e3;">月額コストの推移（段階適用）</div>
+
+        <div class="bar-row">
+          <div class="bar-head"><span>Before: 全員Pro固定費</span><b id="lbl_before">¥0</b></div>
+          <div class="bar-track"><div class="bar-fill" id="bar_before" style="background:var(--red);width:100%"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-head"><span>① プール化後</span><b id="lbl_pool">¥0</b></div>
+          <div class="bar-track"><div class="bar-fill" id="bar_pool" style="background:var(--amber)"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-head"><span>② 作業仕分け後</span><b id="lbl_route">¥0</b></div>
+          <div class="bar-track"><div class="bar-fill" id="bar_route" style="background:var(--blue)"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-head"><span>③ 再利用後（最終）</span><b id="lbl_cache">¥0</b></div>
+          <div class="bar-track"><div class="bar-fill" id="bar_cache" style="background:var(--teal)"></div></div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="contrib-label">レバー別の寄与（月額）</div>
+        <div class="crow">
+          <div class="crow-head"><span>① プール化</span><span id="c_pool">¥0</span></div>
+          <div class="ctrack"><div class="cfill" id="cb_pool" style="background:var(--amber)"></div></div>
+        </div>
+        <div class="crow">
+          <div class="crow-head"><span>② 作業仕分け</span><span id="c_route">¥0</span></div>
+          <div class="ctrack"><div class="cfill" id="cb_route" style="background:var(--blue)"></div></div>
+        </div>
+        <div class="crow">
+          <div class="crow-head"><span>③ キャッシュ再利用</span><span id="c_cache">¥0</span></div>
+          <div class="ctrack"><div class="cfill" id="cb_cache" style="background:var(--teal)"></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <p class="note">
+    ※ 本試算は仮説に基づく概算であり、実際の削減効果を保証するものではありません。
+    効果は業務構成・利用実態により変動します。前提値はスライダーで調整可能です。
+    段階適用（プール化→仕分け→再利用の順に残額へ係数を掛ける方式）のため、各レバーの二重カウントは発生しません。
+  </p>
+</div>
+
+<script>
+  var LIGHT = 0.2; // ライト層の実消費(Pro比)
+  function yen(n){ return "¥" + Math.round(n).toLocaleString("ja-JP"); }
+  function pct(n){ return Math.round(n*100) + "%"; }
+
+  var el = function(id){ return document.getElementById(id); };
+  var inputs = ["seats","price","heavy","route","cache"].map(el);
+
+  function recalc(){
+    var seats = parseFloat(el("seats").value);
+    var price = parseFloat(el("price").value);
+    var heavy = parseFloat(el("heavy").value);
+    var route = parseFloat(el("route").value);
+    var cache = parseFloat(el("cache").value);
+
+    // ラベル更新
+    el("v_seats").textContent = seats.toLocaleString("ja-JP");
+    el("v_price").textContent = price.toLocaleString("ja-JP");
+    el("v_heavy").textContent = pct(heavy);
+    el("v_route").textContent = pct(route);
+    el("v_cache").textContent = pct(cache);
+
+    // 計算（段階適用）
+    var before = seats * price;
+    var heavySeats = seats * heavy;
+    var lightSeats = seats * (1 - heavy);
+    var effectiveUnits = heavySeats * 1.0 + lightSeats * LIGHT;
+    var afterPool = effectiveUnits * price;
+    var afterRoute = afterPool * (1 - route);
+    var afterCache = afterRoute * (1 - cache);
+
+    var saving = before - afterCache;
+    var ratio = before > 0 ? saving / before : 0;
+    var poolSave = before - afterPool;
+    var routeSave = afterPool - afterRoute;
+    var cacheSave = afterRoute - afterCache;
+
+    // ヒーロー
+    el("annual").textContent = yen(saving * 12);
+    el("ratio").textContent = pct(ratio);
+    el("monthly").textContent = "（月 " + yen(saving) + " 削減）";
+
+    // 段階バー
+    var max = before || 1;
+    el("lbl_before").textContent = yen(before);
+    el("lbl_pool").textContent = yen(afterPool);
+    el("lbl_route").textContent = yen(afterRoute);
+    el("lbl_cache").textContent = yen(afterCache);
+    el("bar_before").style.width = "100%";
+    el("bar_pool").style.width = (afterPool/max*100) + "%";
+    el("bar_route").style.width = (afterRoute/max*100) + "%";
+    el("bar_cache").style.width = (afterCache/max*100) + "%";
+
+    // 寄与
+    var stot = saving > 0 ? saving : 1;
+    el("c_pool").textContent = yen(poolSave);
+    el("c_route").textContent = yen(routeSave);
+    el("c_cache").textContent = yen(cacheSave);
+    el("cb_pool").style.width = (poolSave/stot*100) + "%";
+    el("cb_route").style.width = (routeSave/stot*100) + "%";
+    el("cb_cache").style.width = (cacheSave/stot*100) + "%";
+  }
+
+  inputs.forEach(function(i){ i.addEventListener("input", recalc); });
+  recalc();
+</script>
+</body>
+</html>
